@@ -1,0 +1,178 @@
+
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17365d">
+<title>Budżet na jedzenie</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;padding:18px 12px;
+ background:#eef2f6;color:#17365d;
+ font-family:Arial,sans-serif
+}
+main{max-width:500px;margin:auto;background:white;
+ border:1px solid #d5dce5;box-shadow:0 5px 20px #0001}
+header{background:#17365d;color:white;padding:20px 15px}
+h1{font-size:24px;margin:0}
+header p{font-size:13px;color:#dce8f5;margin-bottom:0}
+.section{background:#17365d;color:white;padding:10px;font-weight:bold}
+.row{display:grid;grid-template-columns:1fr 40%;min-height:48px;border-bottom:1px solid #e5eaf0}
+.name{padding:12px 9px;font-size:14px;align-self:center}
+.value{background:#d9eaf7;display:flex;align-items:center;justify-content:flex-end;padding:8px;font-weight:bold;text-align:right}
+input{width:100%;min-width:0;border:0;background:transparent;color:#17365d;text-align:right;font-size:15px;font-weight:bold;outline:none}
+.plain{background:#f1f5f9}
+.result .value{font-size:15px}
+.green{background:#e2f0d9;color:#217346}
+.red{background:#fce4d6;color:#b42318}
+.yellow{background:#fff2cc;color:#806b3c}
+.note{background:#fff2cc;color:#806b3c;padding:12px;text-align:center;font-size:11px}
+.buttons{display:flex;gap:8px;padding:12px}
+button{padding:12px;border:0;border-radius:6px;font-weight:bold}
+#save{background:#17365d;color:white;flex:1}
+#reset{background:#e5eaf0;color:#17365d}
+#status{padding:0 12px 12px;font-size:12px;color:#52677d}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>BUDŻET NA JEDZENIE</h1>
+<p>Kontrola wydatków do kolejnej wypłaty</p>
+</header>
+
+<div class="row">
+<div class="name">Aktualne saldo konta</div>
+<div class="value"><input id="balance" type="number" value="1400" min="0" step="0.01"> zł</div>
+</div>
+<div class="row">
+<div class="name">Dzienny limit wydatków</div>
+<div class="value"><input id="limit" type="number" value="70" min="0" step="0.01"> zł</div>
+</div>
+<div class="row">
+<div class="name">Dzisiejsza data</div>
+<div class="value plain" id="today">—</div>
+</div>
+<div class="row">
+<div class="name">Data kolejnej wypłaty</div>
+<div class="value"><input id="payday" type="date" value="2026-12-09"></div>
+</div>
+<div class="row">
+<div class="name">Pozostałe dni (z dzisiejszym)</div>
+<div class="value plain" id="days">—</div>
+</div>
+
+<div class="section">TWOJE WYNIKI</div>
+<div class="row result">
+<div class="name"><b>Możesz wydawać dziennie</b></div>
+<div class="value green" id="daily">—</div>
+</div>
+<div class="row result">
+<div class="name"><b>Dzienna nadwyżka / brak</b></div>
+<div class="value" id="difference">—</div>
+</div>
+<div class="row result">
+<div class="name"><b>Bilans do wypłaty</b></div>
+<div class="value" id="total">—</div>
+</div>
+
+<div class="note">
+Dzień dzisiejszy jest wliczony. Dzień wypłaty nie jest wliczony.
+</div>
+<div class="buttons">
+<button id="save">ZAPISZ DANE</button>
+<button id="reset">RESET</button>
+</div>
+<div id="status"></div>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const money=n=>new Intl.NumberFormat('pl-PL',{
+ minimumFractionDigits:2,maximumFractionDigits:2
+}).format(n)+' zł';
+
+function calculate(){
+ const now=new Date();
+ const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+ $('today').textContent=new Intl.DateTimeFormat('pl-PL').format(today);
+
+ const balance=Number($('balance').value);
+ const limit=Number($('limit').value);
+ const date=$('payday').value;
+
+ if(!date||!Number.isFinite(balance)||!Number.isFinite(limit)||balance<0||limit<0){
+ $('days').textContent='—';
+ ['daily','difference','total'].forEach(id=>$(id).textContent='Uzupełnij dane');
+ return;
+ }
+
+ const [y,m,d]=date.split('-').map(Number);
+ const payday=new Date(y,m-1,d);
+ const days=Math.round((payday-today)/86400000);
+ $('days').textContent=days>0?days:0;
+
+ if(days<=0){
+ $('daily').textContent='—';
+ $('difference').textContent='—';
+ $('total').textContent=days===0?'Dzień wypłaty':'Wybierz przyszłą datę';
+ return;
+ }
+
+ const daily=balance/days;
+ const difference=daily-limit;
+ const total=balance-days*limit;
+
+ $('daily').textContent=money(daily);
+ $('difference').textContent=(difference>=0?'+':'−')+money(Math.abs(difference));
+ $('total').textContent=(total>=0?'+':'−')+money(Math.abs(total));
+
+ $('daily').className='value '+(daily>=limit?'green':'red');
+ $('difference').className='value '+(difference>=0?'green':'red');
+ $('total').className='value '+(total>=0?'green':'red');
+}
+
+function save(){
+ const data={
+ balance:$('balance').value,
+ limit:$('limit').value,
+ payday:$('payday').value
+ };
+ localStorage.setItem('budzet',JSON.stringify(data));
+ $('status').textContent='Dane zapisane na tym urządzeniu.';
+}
+
+function load(){
+ try{
+ const data=JSON.parse(localStorage.getItem('budzet'));
+ if(data){
+ $('balance').value=data.balance;
+ $('limit').value=data.limit;
+ $('payday').value=data.payday;
+ }
+ }catch(e){}
+}
+
+['balance','limit','payday'].forEach(id=>{
+ $(id).addEventListener('input',()=>{
+ calculate();
+ $('status').textContent='Zmiany niezapisane.';
+ });
+});
+
+$('save').addEventListener('click',save);
+$('reset').addEventListener('click',()=>{
+ $('balance').value=1400;
+ $('limit').value=70;
+ $('payday').value='2026-12-09';
+ calculate();
+ save();
+});
+
+load();
+calculate();
+</script>
+</body>
+</html>
